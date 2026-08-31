@@ -1,0 +1,17 @@
+# 凌泽（POLARIS）运行依赖 —— polaris 环境实测版本（服务器 + 开发本机共用）
+# 安装：pip install -r requirements.txt
+#   国内建议加镜像：pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
+
+dashscope==1.20.4      # 阿里云百炼：嵌入 text-embedding-v4 / 重排 qwen3-rerank / fun-asr 转写
+faiss-cpu==1.15.0      # 向量检索（rag.py 中 import faiss，IndexFlatL2）
+numpy==2.4.6      # 2.5.x 需 Python>=3.12；服务器 Python 3.11 用 2.4.x（3.11/3.12 通用）
+openai==1.55.3         # LLM 调用（DeepSeek / 百炼 / 中转，OpenAI 兼容接口）
+requests==2.34.2       # Crossref / OpenAlex / MinerU 等 HTTP 检索与解析
+streamlit==1.58.0      # 网页端（app/app.py）
+tiktoken==0.12.0
+python-docx==1.2.0     # 审稿 E 校对模式 docx 文本抽取（parse_proofread）
+fastapi==0.141.1        # Agent 接口（agent_api.py）
+uvicorn==0.40.0         # Agent 接口 ASGI 服务器（agent_api.py 启动用）
+
+# —— 仅开发本机「拾音脚本」需要，服务器无需安装（2C2G 服务器缺 PortAudio，装它会失败）——
+#   开发本机装：pip install pyaudio==0.2.14 websockets==16.0

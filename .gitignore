@@ -1,0 +1,23 @@
+# ---- 数据（走 rsync 同步，不进 git）----
+data/
+
+# ---- 密钥（绝不上仓库；用 keys.json.example 作模板，复制为 keys.json 后填入真实 key）----
+keys.json
+users.json
+
+# ---- 日志 ----
+logs/
+
+# ---- 文档（包含大量敏感信息、技术细节） ----
+docs/
+
+# ---- 临时文件 / 解压的参考仓库 / Python 缓存 / IDE ----
+.vs/
+_*
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- 部署侧产物（服务器上）----
+venv/
+*.log
