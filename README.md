@@ -10,7 +10,7 @@ POLARIS - Polar Oceanology Learning Agent for Reasoning & Intelligent System
 1. 复制 `keys.json.example` 为 `keys.json`，填入你自己的 API Key（DeepSeek / 阿里云百炼 / 腾讯云 / MinerU 等）。
 2. 安装依赖后运行：`streamlit run app/app.py`。
 3. 数据（论文库 / 总结库 / 索引）不随本仓库分发，需自行构建或通过 rsync 从部署侧同步。
-4. **（重要）由于上游数据政策限制，我们无法在GitHub上提供所有具体数据，部分缺失的依赖文件（如catalog.json等）需要您自行构建。我们强烈建议您使用AI对照docs/HANDOFF.md确认需要重建的文件。**
+4. **（重要）由于上游数据政策限制，我们无法在GitHub上提供所有具体数据，部分缺失的依赖文件（如catalog.json等）需要您自行构建。如有需求完整项目，欢迎联系项目作者。**
 
 ## 目录
 
