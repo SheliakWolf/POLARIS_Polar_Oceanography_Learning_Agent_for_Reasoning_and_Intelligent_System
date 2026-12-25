@@ -3,7 +3,7 @@
 入口：streamlit run app/app.py（多页导航的「问文献」页）
 
 交互逻辑继承自原型机 local_rag（main.py / chat.py），并扩展：
-- 多轮对话 + 携带上下文轮数；首轮必检索、后续轮由「RAG 开关」决定是否再检索
+- 首轮检索 RAG 摘要并补充 M5 正文证据，后续可复用或重新检索
 - 追加全文：选中来源后，下次提问 / 重新生成时其全文加入上下文
 - 模型选择 + 模型说明（国内/国外分组）
 - 历史记录：自动存盘 + 侧栏加载/新建/删除（只存文献 id，不存内容）
@@ -18,11 +18,14 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+if str(ROOT_DIR / "app") not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR / "app"))
 
 import streamlit as st
 import config  # noqa: E402
 import rag  # noqa: E402
 import history  # noqa: E402
+import qa_sources  # noqa: E402
 
 
 def _user() -> str:
@@ -32,7 +35,7 @@ def _user() -> str:
 
 
 st.title("凌泽 · 问文献")
-st.caption("面向极地海洋学的科研智能体 —— 基于课题组文献库的 RAG 问答")
+st.caption("联合检索文献摘要与 M5 正文片段，点击参考文献可核对出处。")
 
 
 @st.cache_resource(show_spinner="正在加载文献索引…")
@@ -54,6 +57,8 @@ for _k, _v in {
     "messages": [],
     "last_sources": [],
     "rag_performed": False,
+    "qa_query_index": None,
+    "qa_m5_failed": False,
     "source_id_title": {},
     "full_text_select": [],
     "regenerate_pending": False,
@@ -70,9 +75,21 @@ def reset_session():
     st.session_state.messages = []
     st.session_state.last_sources = []
     st.session_state.rag_performed = False
+    st.session_state.qa_query_index = None
+    st.session_state.qa_m5_failed = False
     st.session_state.source_id_title = {}
     st.session_state.full_text_select = []
     st.session_state.regenerate_pending = False
+
+
+def request_regeneration():
+    # Run before rendering so a partial rerun cannot discard the full-text picker.
+    st.session_state.regenerate_pending = True
+
+
+if st.session_state.get("qa_owner") != _user():
+    reset_session()
+    st.session_state.qa_owner = _user()
 
 
 def save_current():
@@ -89,7 +106,8 @@ def save_current():
         "messages": st.session_state.messages,
         "rag": {
             "performed": st.session_state.rag_performed,
-            "sources": rag.sources_to_ids(st.session_state.last_sources),
+            "sources": qa_sources.references(st.session_state.last_sources),
+            "query_index": st.session_state.qa_query_index,
             "full_text_select": st.session_state.full_text_select,
         },
     }, user=_user())
@@ -107,11 +125,15 @@ def load_session_into(session_id: str):
     st.session_state.full_text_select = rag_state.get("full_text_select") or []
     st.session_state.regenerate_pending = False
     st.session_state.last_sources = []
+    st.session_state.qa_query_index = None
+    st.session_state.qa_m5_failed = False
     if (config.INDEX_DIR / "faiss.index").exists():
         try:
             index, records = get_index()
-            id_map = rag.records_id_map(records)
-            st.session_state.last_sources = rag.ids_to_sources(rag_state.get("sources") or [], id_map)
+            sources, idx, failed = qa_sources.restore(rag_state, st.session_state.messages, records)
+            st.session_state.last_sources = sources
+            st.session_state.qa_query_index = idx
+            st.session_state.qa_m5_failed = failed
         except Exception:
             st.session_state.last_sources = []
 
@@ -138,29 +160,37 @@ def stream_answer_with_thinking(messages, model, temperature, max_tokens) -> str
 def do_answer(question: str, fresh_rag: bool) -> str:
     """为 question 生成流式回答并追加到 messages。需在 chat_message 内调用。
 
-    fresh_rag=True：按 RAG 开关决定是否重新检索（首轮必检索）；
+    fresh_rag=True：按多轮开关决定是否重新检索（首轮必检索）；
     fresh_rag=False：复用缓存来源（重新生成场景），仅当无缓存时才检索。
     """
     index, records = get_index()
     if fresh_rag:
-        need_rag = (not st.session_state.rag_performed) or rag_switch
+        need_rag = not st.session_state.last_sources or rag_switch
     else:
         need_rag = not st.session_state.last_sources
     if need_rag:
         sources = rag.search(question, top_k=rag.DEFAULT_TOP_K,
                              rerank_count=rerank_count, context_count=context_count,
                              index=index, records=records, user=_user())
-        st.session_state.last_sources = sources
         st.session_state.rag_performed = True
     else:
         sources = st.session_state.last_sources or []
+
+    if need_rag or st.session_state.qa_query_index is None:
+        # Also enrich old sessions on the first new answer, without a paid re-rank.
+        sources, failed = qa_sources.combine(question, sources, records)
+        st.session_state.qa_query_index = len(st.session_state.messages) - 1
+        st.session_state.qa_m5_failed = failed
+    else:
+        sources = qa_sources.recheck(sources)
+    st.session_state.last_sources = sources
 
     id2rec = {s["record"]["id"]: s["record"] for s in sources}
     extra_recs = [id2rec[rid] for rid in st.session_state.full_text_select if rid in id2rec]
 
     history = st.session_state.messages[:-1]
-    messages = rag.build_messages(question, sources, history=history,
-                                  history_round=history_round, extra_full_texts=extra_recs)
+    messages = qa_sources.build_messages(question, sources, history=history,
+                                         history_round=history_round, extra_full_texts=extra_recs)
     answer = stream_answer_with_thinking(messages, model, temperature, max_tokens)
     st.session_state.messages.append({"role": "assistant", "content": answer})
     return answer
@@ -195,14 +225,11 @@ with st.sidebar:
     history_round = st.slider("携带上下文轮数", 1, 30, 16, 1)
 
     st.markdown("---")
-    st.header("RAG 参数")
-    st.caption("初检索数量固定为 200")
-    rerank_count = st.slider("参与重排的文献数量", 50, 75, rag.DEFAULT_RERANK_COUNT, 1)
-    context_count = st.slider("送到模型的 summary 数量", 10, 40, rag.DEFAULT_CONTEXT_COUNT, 1)
-
-    st.markdown("---")
-    rag_switch = st.checkbox("多轮对话中继续 RAG 检索", value=False,
-                             help="关闭时仅首轮检索，后续轮复用首轮召回结果（与原型机一致）")
+    with st.expander("检索设置"):
+        rerank_count = st.slider("参与重排的文献数", 50, 75, 75, 1)
+        context_count = st.slider("保留摘要数", 10, 40, rag.DEFAULT_CONTEXT_COUNT, 1)
+        rag_switch = st.checkbox("每轮重新检索", value=False,
+                                 help="默认追问沿用已有文献，重新生成也复用这批来源。")
 
     st.markdown("---")
     st.header("历史记录")
@@ -248,7 +275,14 @@ def render_references_panel():
         return
     st.markdown("---")
     st.subheader("参考文献")
-    st.caption("点击标题展开摘要与全文（板块内独立滚动）")
+    evidence_count = sum(bool(s.get("m5")) for s in sources)
+    added = sum(bool(s.get("m5_extra")) for s in sources)
+    caption = f"{len(sources) - added} 篇摘要"
+    if evidence_count:
+        caption += f" · M5 补充 {added} 篇 · 共 {evidence_count} 篇附正文片段"
+    elif st.session_state.qa_m5_failed:
+        caption += " · M5 暂不可用，本轮沿用 RAG"
+    st.caption(caption)
 
     id2rec = {}
     for s in sources:
@@ -264,6 +298,9 @@ def render_references_panel():
             rec = s["record"]
             score = s.get("relevance_score")
             score_txt = "" if score is None else " · 相关度 %.3f" % score
+            h = s.get("m5")
+            if h:
+                score_txt += " · M5 " + ("待核线索" if h["hint"] else "正文")
             authors_list = rec.get("authors") or []
             authors_short = (authors_list[0] + " 等") if len(authors_list) > 1 else (authors_list[0] if authors_list else "作者不详")
             authors_full = "、".join(authors_list) or "作者不详"
@@ -274,7 +311,11 @@ def render_references_panel():
             header = "[%s] %s · %s · 《%s》%s" % (rec["id"], authors_short, year, rec["title"], score_txt)
             with st.expander(header):
                 st.write(meta)
-                st.markdown("**摘要（summary）**")
+                if h:
+                    for n, text in h["lines"]:
+                        st.caption(f"转写 L{n}")
+                        st.text(text)
+                st.markdown("**中文摘要**")
                 st.write(rag.load_summary_body(rec["id"]))
                 full = rag.load_md_full_text(rec["id"])
                 if full:
@@ -297,11 +338,14 @@ def render_references_panel():
                             key="pdf_last_" + rec["id"],
                         )
 
-    st.markdown("**追加全文到上下文**：选中后，下次提问或「重新生成」时这些文献的全文将加入上下文。")
+    selected = st.session_state.full_text_select
+    if any(rid not in id2rec for rid in selected):
+        st.session_state.full_text_select = [rid for rid in selected if rid in id2rec]
+    titles = st.session_state.source_id_title
     st.multiselect(
-        "选择要加入上下文的全文",
+        "追加全文（下次提问或重新生成时使用）",
         options=list(id2rec.keys()),
-        format_func=lambda rid: st.session_state.source_id_title.get(rid, rid),
+        format_func=lambda rid: titles.get(rid, rid),
         key="full_text_select",
     )
 
@@ -313,7 +357,8 @@ index_ready = (config.INDEX_DIR / "faiss.index").exists() and (config.INDEX_DIR 
 if not index_ready:
     st.warning("文献索引尚未建立。请先运行：python scripts/build_index.py")
 
-regenerating = st.session_state.get("regenerate_pending", False)
+question = st.chat_input("输入你的问题，例如：南大洋海冰扩张的原因是什么？")
+regenerating = st.session_state.get("regenerate_pending", False) and question is None
 render_msgs = st.session_state.messages
 if regenerating and render_msgs and render_msgs[-1]["role"] == "assistant":
     render_msgs = render_msgs[:-1]
@@ -321,12 +366,8 @@ if regenerating and render_msgs and render_msgs[-1]["role"] == "assistant":
 for i, m in enumerate(render_msgs):
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
-        if m["role"] == "assistant" and i == len(render_msgs) - 1 and not regenerating:
-            if st.button("重新生成", key="regen_btn"):
-                st.session_state.regenerate_pending = True
-                st.rerun()
-
-question = st.chat_input("输入你的问题，例如：南大洋海冰扩张的原因是什么？")
+        if m["role"] == "assistant" and i == len(render_msgs) - 1 and not regenerating and question is None:
+            st.button("重新生成", key="regen_btn", on_click=request_regeneration)
 
 if question is not None:
     st.session_state.regenerate_pending = False
@@ -339,6 +380,7 @@ if question is not None:
         try:
             with st.chat_message("assistant"):
                 do_answer(question, fresh_rag=True)
+                st.button("重新生成", key="regen_btn", on_click=request_regeneration)
             save_current()
         except Exception as e:
             logging.exception("query failed")
@@ -346,16 +388,18 @@ if question is not None:
 
 elif regenerating:
     st.session_state.regenerate_pending = False
-    if st.session_state.messages and st.session_state.messages[-1]["role"] == "assistant":
-        st.session_state.messages.pop()
     if not index_ready:
         st.error("索引未建立，无法检索。")
-    elif st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
+    elif render_msgs and render_msgs[-1]["role"] == "user":
+        previous = st.session_state.messages
+        st.session_state.messages = render_msgs
         try:
             with st.chat_message("assistant"):
                 do_answer(st.session_state.messages[-1]["content"], fresh_rag=False)
+                st.button("重新生成", key="regen_btn", on_click=request_regeneration)
             save_current()
         except Exception as e:
+            st.session_state.messages = previous
             logging.exception("regenerate failed")
             st.error("重新生成出错：" + str(e))
 

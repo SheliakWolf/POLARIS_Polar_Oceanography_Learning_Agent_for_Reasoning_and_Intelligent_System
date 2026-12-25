@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -317,15 +318,38 @@ def persist_index(index, records, index_dir=None) -> None:
         json.dump(records, f, ensure_ascii=False, indent=1)
 
 
-def load_index(index_dir=None):
+_INDEX_CACHE: Dict[str, Any] = {}
+_INDEX_LOCK = threading.Lock()
+
+
+def load_index(index_dir=None, refresh=False):
+    """加载 FAISS 索引 + records，进程级缓存（按文件 mtime/大小失效）。
+
+    索引 14MB + records.json 16MB，反序列化后常驻约 100MB（服务器实测
+    RSS 11MB -> 112MB）。旧实现每次调用都重新加载一份：会议插话每触发一次
+    就多占 100MB，2C/1.7G 的服务器几次就打到 swap。这里改为进程内共享，
+    索引文件变了（重建索引后）自动重载。FAISS 的 search 是只读线程安全的。
+    """
     import faiss
     import numpy as np
     d = Path(index_dir) if index_dir else config.INDEX_DIR
-    with open(d / "faiss.index", "rb") as f:
-        raw = f.read()
-    index = faiss.deserialize_index(np.frombuffer(raw, dtype=np.uint8))
-    with open(d / "records.json", "r", encoding="utf-8") as f:
-        records = json.load(f)
+    fi, ri = d / "faiss.index", d / "records.json"
+    key = str(d)
+    try:
+        sf, sr = fi.stat(), ri.stat()
+        stamp = (sf.st_mtime_ns, sf.st_size, sr.st_mtime_ns, sr.st_size)
+    except OSError:
+        stamp = None
+    with _INDEX_LOCK:
+        hit = _INDEX_CACHE.get(key)
+        if hit and not refresh and stamp is not None and hit[0] == stamp:
+            return hit[1], hit[2]
+        with open(fi, "rb") as f:
+            raw = f.read()
+        index = faiss.deserialize_index(np.frombuffer(raw, dtype=np.uint8))
+        with open(ri, "r", encoding="utf-8") as f:
+            records = json.load(f)
+        _INDEX_CACHE[key] = (stamp, index, records)
     return index, records
 
 

@@ -1,9 +1,19 @@
 # ---- 数据（走 rsync 同步，不进 git）----
 data/
+M5_lab/
+*.pdf
+*.sqlite*
+*.db
+*.faiss
+*.index
 
 # ---- 密钥（绝不上仓库；用 keys.json.example 作模板，复制为 keys.json 后填入真实 key）----
 keys.json
 users.json
+.env
+.env.*
+*.pem
+*.key
 
 # ---- 日志 ----
 logs/

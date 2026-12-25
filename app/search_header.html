@@ -1,0 +1,46 @@
+<style>
+.stMainBlockContainer:has(.st-key-polar_search){max-width:1310px;padding:3.8rem 4.2% 4rem}
+.st-key-polar_search{--sea:#087b7b;--ink:#12334b;--dim:#526b7c;--line:#dbe6ed;--paper:#f2f8fa}
+@media(prefers-color-scheme:dark){.st-key-polar_search{--ink:inherit;--dim:inherit;--line:#738493;--paper:#73849319}}
+.st-key-polar_search [data-testid=stForm]{padding:0;border:0}
+.st-key-polar_search [data-testid=stFormSubmitButton] button{background:#087776;color:white;border:1px solid #087776;border-radius:10px;font-weight:600}
+.st-key-polar_search [data-testid=stFormSubmitButton] button:hover{background:#055756}
+.st-key-polar_search [data-testid=stTextInputRootElement]:focus-within{border-color:var(--sea)}
+.st-key-polar_search button[kind=segmented_controlActive],.st-key-polar_search button[aria-pressed=true]{color:#06645e!important;background:#ddf3ee!important;border-color:#8bc6bc!important}
+.st-key-polar_search [data-testid=stBaseButton-secondary]:hover{color:var(--sea);border-color:var(--sea)}
+.st-key-polar_search [class*="st-key-paper_"]{border-color:var(--line);border-radius:14px;padding:18px 21px}
+.polar-cover{position:relative;background:linear-gradient(107deg,#092f47 0%,#0c485d 49%,#29768a 100%);border-radius:16px;overflow:hidden;color:white;padding:24px 30px}
+.polar-cover .p-shelf{background:url('data:image/svg+xml;base64,__SHELF__') right center/cover no-repeat;height:100%;width:65%;position:absolute;right:0;top:0}
+.polar-cover .p-name{position:relative;font:bold 12px/1.6 system-ui;letter-spacing:3px;color:#9ee2df}
+.polar-cover .p-title{position:relative;font-size:30px;font-weight:650;line-height:1.6;letter-spacing:1.5px}
+.polar-cover .p-sub{position:relative;font-size:14px;color:#d1ebee}
+.p-label{font-size:13px;color:var(--dim);display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.p-chip{display:inline-block;font:600 12px/1.7 system-ui;padding:1px 8px;border-radius:5px;color:#086555;background:#e0f4ef}
+.p-chip.muted{background:#ecf0f6;color:#445975}
+.p-chip.warn{background:#fff0d9;color:#90531c}
+.p-article{font-size:19px;line-height:1.42;color:var(--ink);font-weight:650;margin:8px 0 5px;overflow-wrap:anywhere}
+.p-evidence{border-left:3px solid #5caea8;margin-top:13px;background:var(--paper);color:var(--ink);padding:10px 14px;border-radius:0 7px 7px 0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.p-evidence b{font-size:12px;letter-spacing:.4px;margin-right:12px;color:var(--dim)}
+.p-section{display:flex;align-items:center;flex-wrap:wrap;gap:0 15px;overflow-wrap:anywhere;font-size:20px;color:var(--ink);font-weight:650;line-height:1.8}
+.p-section span{font-size:14px;color:var(--dim);font-weight:500;white-space:nowrap}
+@media(max-width:700px){.polar-cover{padding:18px}.polar-cover .p-shelf{opacity:.55;width:80%}.polar-cover .p-title{font-size:25px}.polar-cover .p-sub{max-width:70%}.p-article{font-size:17px}.st-key-polar_search [class*="st-key-paper_"]{padding:14px}}
+.st-key-polar_search,.st-key-polar_search *:not([class*=material]):not([data-testid=stIconMaterial]){font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+.st-key-polar_search hr{margin:0}
+.st-key-polar_search [class*="st-key-example_"] button{min-height:31px;padding:1px 11px;color:#146e71;border:1px solid #c7dede;background:#f3fafa;border-radius:18px}
+.st-key-polar_search [class*="st-key-example_"] button:hover{background:#d9eeec}
+.p-term{margin-top:6px;font-size:14px;overflow-wrap:anywhere;color:var(--ink)}
+.p-term summary{cursor:pointer;line-height:1.8;padding:4px 9px;border-radius:7px;background:var(--paper)}
+.p-term summary:hover{box-shadow:inset 0 0 0 1px #79b7b5}
+.p-term .p-chip{margin:0 6px;vertical-align:1px}
+.p-term dl,.p-term ul{margin:6px 0 12px 12px;padding:5px 14px;border-left:2px solid #84cabe;max-height:225px;overflow:auto}
+.p-term ul{padding-left:26px}
+.p-term dl{display:grid;grid-template-columns:minmax(5em,9em) minmax(0,1fr);gap:5px 10px;line-height:1.65}
+.p-term dt{color:var(--dim);font-weight:500}.p-term dd{margin:0}
+@media(max-width:650px){.p-term dl{grid-template-columns:1fr}.p-term dt{font-size:12px}.p-term summary{padding:5px}}
+</style>
+<div class="polar-cover">
+<div class="p-shelf"></div>
+<div class="p-name">POLARIS　/　凌泽</div>
+<div class="p-title" role="heading" aria-level="1">文献检索</div>
+<div class="p-sub">极地海洋学文献库　·　__SIZE__ 篇</div>
+</div>

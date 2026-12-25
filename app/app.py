@@ -105,6 +105,7 @@ with st.sidebar:
 pg = st.navigation(
     {
         "功能": [
+            st.Page("pages/search.py", title="文献检索", icon=":material/manage_search:"),
             st.Page("pages/qa.py", title="问文献", icon="🔍", default=True),
             st.Page("pages/meeting.py", title="会议", icon="🎤"),
             st.Page("pages/weekly.py", title="本周精选", icon="⭐"),
