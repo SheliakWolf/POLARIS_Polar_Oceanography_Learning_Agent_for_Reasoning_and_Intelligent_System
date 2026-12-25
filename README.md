@@ -43,4 +43,4 @@ node --test scripts/test_m5_core.js
 
 ---
 
-> 本项目的构建过程中使用了 AI 辅助（DeepSeek-v4-Pro-0813）。
+> 本项目的构建过程中使用了 AI 辅助（DeepSeek-v4-Pro-0813、DeepSeek-v4.1-flash-1017、GPT-6.2 Astra、GPT-6.3 Astra）。
